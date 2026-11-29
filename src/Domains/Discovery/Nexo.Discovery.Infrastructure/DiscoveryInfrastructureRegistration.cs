@@ -17,6 +17,9 @@ public static class DiscoveryInfrastructureRegistration
     public static IServiceCollection AddDiscoveryInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton<Nexo.Discovery.Application.ISearchLocationStore, MongoSearchLocationStore>();
+        services.AddScoped<DiscoveryAccountLifecycle>();
+        services.AddScoped<Nexo.Common.Accounts.IAccountDataLifecycle>(sp => sp.GetRequiredService<DiscoveryAccountLifecycle>());
+        services.AddScoped<Nexo.Common.Accounts.IAccountSubjectResolver>(sp => sp.GetRequiredService<DiscoveryAccountLifecycle>());
         services.AddOptions<GeocodingOptions>().Configure<IConfiguration>((o, c) => c.GetSection("Geocoding").Bind(o));
         services.AddHttpClient("geocoding", c => c.Timeout = TimeSpan.FromSeconds(6)).RemoveAllLoggers();
         services.AddSingleton<Nexo.Discovery.Application.IPlaceGeocoder>(sp => new PhotonGeocoder(
@@ -40,6 +43,13 @@ public static class DiscoveryInfrastructureRegistration
         services.AddScoped<Nexo.Discovery.Application.Requests.RequestService>();
         services.AddOptions<ProviderSafetyOptions>().Configure<IConfiguration>((options, configuration) => configuration.GetSection("ContentSafety").Bind(options));
         services.AddHttpClient<IProviderSafety, ProviderSafety>(client => client.Timeout = TimeSpan.FromSeconds(8));
+        services.AddHttpClient<Nexo.Discovery.Application.Assist.IAssistModel, Assist.AzureOpenAiAssistModel>(c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
+        services.AddSingleton<Nexo.Discovery.Application.Assist.IAssistQuota, Assist.MongoAssistQuota>();
+        // Search intent, in order: ML.NET on the server, then the generative model only when ML is unsure.
+        services.AddSingleton<Nexo.Discovery.Application.Directory.ISearchIntentModel, Search.MlNetSearchIntentModel>();
+        services.AddHttpClient<Search.AzureOpenAiSearchIntentModel>(c => c.Timeout = TimeSpan.FromSeconds(5)).RemoveAllLoggers();
+        services.AddTransient<Nexo.Discovery.Application.Directory.ISearchIntentModel>(sp => sp.GetRequiredService<Search.AzureOpenAiSearchIntentModel>());
+        services.AddScoped<Nexo.Discovery.Application.Assist.AssistService>();
         services.AddOptions<Nexo.Discovery.Infrastructure.Media.MediaOptions>().Configure<IConfiguration>((o, c) => c.GetSection("MediaStorage").Bind(o));
         services.AddSingleton<Nexo.Discovery.Infrastructure.Media.AzureMediaStorage>();
         services.AddSingleton<Nexo.Discovery.Infrastructure.Media.IMediaStorage>(sp => sp.GetRequiredService<Nexo.Discovery.Infrastructure.Media.AzureMediaStorage>());
