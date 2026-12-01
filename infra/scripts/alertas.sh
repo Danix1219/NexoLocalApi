@@ -11,7 +11,7 @@ CORREO="${2:?Uso: bash alertas.sh <app-service> <correo>}"
 GRUPO=$(az webapp list --query "[?name=='${SITIO}'].resourceGroup | [0]" --output tsv)
 [ -n "$GRUPO" ] || { echo "No hay un App Service llamado ${SITIO} en la suscripcion activa." >&2; exit 1; }
 SITIO_ID=$(az webapp show --resource-group "$GRUPO" --name "$SITIO" --query id --output tsv)
-PLAN_ID=$(az webapp show --resource-group "$GRUPO" --name "$SITIO" --query appServicePlanId --output tsv)
+PLAN_ID=$(az webapp show --resource-group "$GRUPO" --name "$SITIO" --query serverFarmId --output tsv)
 
 az monitor action-group create --resource-group "$GRUPO" --name ag-nexo-avisos --short-name nexo \
   --action email responsable "$CORREO" --output none
