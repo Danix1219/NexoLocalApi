@@ -7,7 +7,8 @@ name: Deploy Azure
 # Un solo proceso: el despachador de outbox corre dentro de la propia API. Con dos instancias
 # no hay envios duplicados: el outbox reclama cada mensaje con una actualizacion condicional.
 #
-# La publicacion usa el perfil del sitio, guardado como secreto de GitHub. La cadena de Mongo y
+# La publicacion usa OIDC si el entorno `produccion` define AZURE_DEPLOY_OIDC=true; si no, el
+# perfil del sitio guardado como secreto (docs/activacion-nube.md). La cadena de Mongo y
 # el resto de la configuracion viven como app settings del App Service, cargadas una sola vez
 # por runbook (specs/CI-CD/cd-01/spec.md); nada de eso se versiona.
 #
@@ -21,6 +22,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  # Para pedir el token OIDC que Azure cambia por una sesion de minutos.
+  id-token: write
 concurrency:
   group: deploy-azure-${{ github.ref }}
   cancel-in-progress: false
@@ -59,15 +62,43 @@ jobs:
           dotnet publish src/Host/Nexo.Host --configuration Release --output publish \
             -p:Version="$version" -p:InformationalVersion="$version+${GITHUB_SHA::7}"
 
-      # Despliegue con el perfil de publicacion del sitio, el mismo que usa Visual Studio.
-      #
-      # No se usa OIDC porque exige registrar una aplicacion en Entra ID, una credencial federada
-      # y un permiso sobre el grupo de recursos; para este proyecto no compensa. El coste de
-      # elegir el perfil esta anotado abajo y en Memoria.md.
+      # Sin ninguna contrasena guardada: una identidad administrada confia en este repositorio y
+      # entorno, con permiso solo sobre el sitio. Sin acciones de terceros, como en infra.yml.
+      - name: Desplegar con OIDC
+        if: vars.AZURE_DEPLOY_OIDC == 'true'
+        env:
+          CLIENT_ID: ${{ vars.AZURE_DEPLOY_CLIENT_ID }}
+          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          GRUPO: ${{ vars.AZURE_RESOURCE_GROUP }}
+          SITIO: ${{ vars.AZURE_WEBAPP_NAME }}
+        run: |
+          set -euo pipefail
+          for nombre in CLIENT_ID TENANT_ID SUBSCRIPTION_ID GRUPO SITIO; do
+            if [ -z "${!nombre:-}" ]; then
+              echo "::error::OIDC activado pero falta $nombre. Ver docs/activacion-nube.md."
+              exit 1
+            fi
+          done
+          token=$(curl -fsSL \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" | jq -r '.value')
+          echo "::add-mask::$token"
+          az login --service-principal \
+            --username "$CLIENT_ID" --tenant "$TENANT_ID" --federated-token "$token" --output none
+          az account set --subscription "$SUBSCRIPTION_ID"
+          dominio=$(az webapp show --resource-group "$GRUPO" --name "$SITIO" --query defaultHostName --output tsv)
+          echo "APP_URL=https://${dominio}" >> "$GITHUB_ENV"
+          (cd publish && zip -qr ../publish.zip .)
+          az webapp deploy --resource-group "$GRUPO" --name "$SITIO" --src-path publish.zip --type zip --output none
+          az logout
+
+      # Respaldo mientras OIDC no este activado: el perfil de publicacion del sitio.
       #
       # El perfil lleva usuario y contrasena, asi que la contrasena se enmascara en cuanto se lee:
       # sin eso, cualquier comando posterior que la imprimiera la dejaria en el registro publico.
       - name: Desplegar con el perfil de publicacion
+        if: vars.AZURE_DEPLOY_OIDC != 'true'
         env:
           PERFIL: ${{ secrets.AZURE_BACKAPP_PUBLISH_PROFILE }}
         run: |

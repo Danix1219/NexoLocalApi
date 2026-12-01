@@ -39,7 +39,8 @@ public sealed class SharedRateLimiter(
         }
         catch (RedisException exception)
         {
-            logger.LogWarning(exception, "Rate limit no disponible para {PartitionKey}; se permite la peticion.", partitionKey);
+            // Sin la clave ni el mensaje de Redis (puede traerla): es la IP o la cuenta y la telemetria la enviaria.
+            logger.LogWarning("Rate limit no disponible ({Error}); se permite la peticion.", exception.GetType().Name);
             return true;
         }
     }

@@ -11,6 +11,7 @@
 | Política | Partición | Límite | Almacén | Se aplica en |
 |---|---|---|---|---|
 | `public` | IP | 60 / min | memoria por réplica | GET públicos: categorías, búsqueda, sugerencias, feed, mapa, perfil público |
+| `media` | IP | 600 / min | memoria por réplica y Redis, con cupo propio | GET de imágenes publicadas y sus miniaturas |
 | `user` | `sub` del JWT | 120 / min (token bucket) | memoria por réplica | Resto de los endpoints autenticados |
 | `auth` | IP | 20 / min | memoria por réplica | `/connect/token`, logout |
 | `otp` | **correo + IP** | **3 cada 15 min**, **10 al día** | **Redis** (exacto) | Envío de código de verificación y de recuperación |

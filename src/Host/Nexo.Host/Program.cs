@@ -19,6 +19,7 @@ using Nexo.Identity.Endpoints;
 using Nexo.Identity.Infrastructure;
 using Nexo.Outbox;
 using Nexo.Screens.Endpoints;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Scalar.AspNetCore;
 
 // Primero el .env global: todas las variables salen de ahi.
@@ -102,6 +103,7 @@ static async Task RunApiAsync(string[] args)
             await NexoProblem.From(NexoCodes.RateLimitExceeded, "Demasiadas solicitudes.", context.HttpContext).ExecuteAsync(context.HttpContext);
 
         AddFixedWindow(options, NexoRateLimits.Public, NexoRateLimits.PublicPerMinute, ByIp);
+        AddFixedWindow(options, NexoRateLimits.Media, NexoRateLimits.MediaPerMinute, ByIp);
         AddFixedWindow(options, NexoRateLimits.Auth, NexoRateLimits.AuthPerMinute, ByIp);
         AddFixedWindow(options, NexoRateLimits.User, NexoRateLimits.UserPerMinute, BySubject);
         AddFixedWindow(options, NexoRateLimits.Chat, NexoRateLimits.ChatPerMinute, BySubject);
@@ -130,9 +132,17 @@ static async Task RunApiAsync(string[] args)
     // Engagement keeps its own outbox: this worker turns its events into notifications and push.
     builder.Services.AddHostedService<Nexo.Engagement.Infrastructure.Notifications.EngagementOutboxDispatcher>();
 
+    // Observabilidad (trazas, metricas y registros) solo si el entorno da la cadena de Application
+    // Insights. La instrumentacion oculta por defecto los valores de la cadena de consulta, que aqui
+    // puede llevar busquedas, coordenadas o el ticket del chat.
+    if (!string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+        builder.Services.AddOpenTelemetry().UseAzureMonitor();
+
     var app = builder.Build();
     app.Logger.LogInformation("Chat realtime transport: {Transport}", azureChat ? "Azure SignalR" : "Redis backplane");
 
+    Nexo.Host.Edge.UseProxyHeaders(app, app.Configuration);
+    Nexo.Host.Edge.UseSecurityHeaders(app);
     app.UseExceptionHandler();
     app.UseMiddleware<Nexo.Common.Errors.RequestCancellationMiddleware>();
     app.UseResponseCompression();
@@ -176,8 +186,11 @@ static async Task RunApiAsync(string[] args)
         var policy = context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
         var subject = context.User.FindFirst("sub")?.Value;
         var personal = policy is NexoRateLimits.User or NexoRateLimits.Chat && !string.IsNullOrEmpty(subject);
-        var partition = personal ? $"{policy}:{subject}" : context.Connection.RemoteIpAddress?.ToString() ?? "desconocida";
-        var maximum = personal && policy == NexoRateLimits.User ? NexoRateLimits.UserPerMinute : NexoRateLimits.PublicPerMinute;
+        var media = policy == NexoRateLimits.Media;
+        var address = context.Connection.RemoteIpAddress?.ToString() ?? "desconocida";
+        var partition = personal ? $"{policy}:{subject}" : media ? $"{policy}:{address}" : address;
+        var maximum = personal && policy == NexoRateLimits.User ? NexoRateLimits.UserPerMinute
+            : media ? NexoRateLimits.MediaPerMinute : NexoRateLimits.PublicPerMinute;
         if (!await limiter.IsAllowedAsync(partition, maximum, TimeSpan.FromMinutes(1), context.RequestAborted))
         {
             await NexoProblem.From(NexoCodes.RateLimitExceeded, "Demasiadas solicitudes.", context).ExecuteAsync(context);

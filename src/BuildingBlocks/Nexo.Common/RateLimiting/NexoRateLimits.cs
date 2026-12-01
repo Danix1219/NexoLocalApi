@@ -25,11 +25,15 @@ public static class NexoRateLimits
     public const string Chat = "chat";
     public const string Upload = "upload";
     public const string Ai = "ai";
+    public const string Media = "media";
 
     public const int PublicPerMinute = 60;
     public const int UserPerMinute = 120;
     public const int AuthPerMinute = 20;
     public const int ChatPerMinute = 60;
+    // Una pantalla pide muchas miniaturas a la vez y, con una CDN delante, los fallos de cache de
+    // muchas personas llegan desde pocas direcciones: las imagenes no comparten cupo con el resto.
+    public const int MediaPerMinute = 600;
 
     // Politica otp: particion correo + IP.
     public const int OtpPerWindow = 3;

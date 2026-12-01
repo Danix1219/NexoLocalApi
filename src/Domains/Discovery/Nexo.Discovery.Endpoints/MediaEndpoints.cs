@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Nexo.Common.Errors;
 using Nexo.Common.Results;
 using Nexo.Common.RateLimiting;
@@ -28,15 +30,21 @@ public static class MediaEndpoints
             {
                 var file = await service.FileAsync(id, h.Request.Path.Value!.EndsWith("/thumb", StringComparison.Ordinal), ct);
                 h.Response.Headers.XContentTypeOptions = "nosniff";
-                if (file != null) h.Response.Headers.CacheControl = "private, max-age=300";
+                if (file != null) h.Response.Headers.CacheControl = CacheDeImagen(h.RequestServices.GetRequiredService<IConfiguration>());
                 return file == null ? Results.NotFound() : Results.Bytes(file.Bytes, file.ContentType);
-            })).AllowAnonymous().RequireRateLimiting(NexoRateLimits.Public);
+            })).AllowAnonymous().RequireRateLimiting(NexoRateLimits.Media);
         group.MapGet("/me/cover", async (HttpContext h, IMediaService service, CancellationToken ct) => await Handle(h, async () => Results.Ok(new { url = await service.CoverAsync(User(h), ct) })))
             .RequireAuthorization().RequireRateLimiting(NexoRateLimits.User);
         group.MapPut("/me/cover", async (HttpContext h, CoverBody body, IMediaService service, CancellationToken ct) => await Handle(h, async () =>
             (await service.SetCoverAsync(User(h), body.UploadId, ct)).Match<IResult>(url => Results.Ok(new { url }), e => Error(e, h))))
             .RequireAuthorization().RequireRateLimiting(NexoRateLimits.User);
     }
+    /// <summary>
+    /// Solo con una CDN delante se permite que una cache compartida guarde la imagen. El plazo es el
+    /// mismo en ambos casos: es lo que puede tardar en dejar de verse una imagen retirada.
+    /// </summary>
+    public static string CacheDeImagen(IConfiguration configuration) =>
+        configuration.GetValue<bool>("MediaStorage:SharedCache") ? "public, max-age=300" : "private, max-age=300";
     public sealed record CoverBody(Guid UploadId);
     private static Guid User(HttpContext h) => Guid.Parse(h.User.FindFirst("sub")!.Value);
     private static IResult Error(NexoError e, HttpContext h) => e.Code switch
