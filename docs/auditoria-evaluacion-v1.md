@@ -73,7 +73,7 @@ La 0.6.1 (NEX-85 y NEX-86) llegó a `main` por `release/0.6.1` (#50) y se desple
 | Costos | Presupuesto mensual de 30 USD con avisos al 50 % y 80 %. Application Insights: límite diario 0.1 GB y retención de 30 días. |
 | Telemetría · URL con `access_token` | Sin resultados. |
 | Telemetría · IP de clientes | Enmascarada: `0.0.0.0` e IPv6 `::`. |
-| **Telemetría · correos** | **Hallazgo abierto.** OpenIddict registra en nivel Information el `username` (correo) de cada `POST /connect/token`, y llega a Application Insights por el agente automático (`al_il`) y por Azure Monitor. Se puso `Logging__LogLevel__OpenIddict=Warning` en el App Service y los registros siguieron apareciendo; no se determinó la causa. Los registros existentes caducan con la retención de 30 días. |
+| Telemetría · correos | **Cerrado en la 0.6.2.** La consulta encontró que OpenIddict registraba en nivel Information el `username` (correo) de cada `POST /connect/token`. La variable `Logging__LogLevel__OpenIddict` del App Service no lo cortó; el filtro se puso en el código (`Program.cs`, #56) y se desplegó en la 0.6.2 (#57). Comprobado: dos inicios de sesión posteriores registrados con código 200 y la consulta de correos sin resultados. Los registros anteriores caducan con la retención de 30 días. |
 | Telemetría duplicada | Conviven el agente automático (`ApplicationInsightsAgent_EXTENSION_VERSION=~3`) y Azure Monitor del código: cada evento llega dos veces. |
 
 ## Parches de esta auditoría (NEX-85; integrados en develop, pendientes de desplegar)
@@ -88,7 +88,8 @@ La 0.6.1 (NEX-85 y NEX-86) llegó a `main` por `release/0.6.1` (#50) y se desple
 ## Pendiente (requiere decisión, costo o acceso)
 
 - Exigir al menos 1 aprobación en los PR (hoy 0; el pipeline ya es obligatorio).
-- **Correos en la telemetría:** fijar `"OpenIddict": "Warning"` en `appsettings.json` y desplegar, y retirar el agente automático de Application Insights para no duplicar; comprobar con la consulta de correos que no aparecen registros nuevos.
+- Retirar el agente automático de Application Insights para que la telemetría no llegue duplicada.
+- Revisar las peticiones sin respuesta ocasionales (cerca de 1 de cada 12 a `/health/ready` el 2026-12-01).
 - Probar desde otra red que el límite distingue direcciones (desde la misma red ya responde 429).
 - Borrar el secreto `AZURE_BACKAPP_PUBLISH_PROFILE` y desactivar la autenticación básica de SCM (OIDC ya funcionó).
 - Revisar en el portal de Azure la causa de los 502 observados.
