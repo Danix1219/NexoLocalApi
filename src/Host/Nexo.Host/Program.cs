@@ -33,6 +33,11 @@ static async Task RunApiAsync(string[] args)
     var builder = WebApplication.CreateBuilder(args);
     // Request URLs may contain a private address or precise coordinates.
     builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+    // OpenIddict registra en Information la peticion de /connect/token con el username (correo),
+    // y Application Insights lo recibia. El filtro por proveedor evita que una regla de la
+    // telemetria lo vuelva a abrir.
+    builder.Logging.AddFilter("OpenIddict", LogLevel.Warning);
+    builder.Logging.AddFilter<OpenTelemetry.Logs.OpenTelemetryLoggerProvider>("OpenIddict", LogLevel.Warning);
 
     builder.Services.AddCommon();
     builder.Services.AddScoped<Nexo.Discovery.Application.Providers.IProviderAccounts, Nexo.Host.ProviderAccountsBridge>();
