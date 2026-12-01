@@ -25,14 +25,14 @@ comprobar dice **No verificado**. Redactada con asistencia de Claude Code; revis
 | 15 | Pruebas de integración | **63 aprobadas** (`Nexo.Integration`): persistencia con MongoDB real. No llaman rutas HTTP; los recorridos HTTP están en la suite de seguridad. |
 | 16 | Endpoints sin pruebas | Antes: **23** sin ninguna petición HTTP en la suite de seguridad; **75** sin prueba unitaria y **69** sin prueba de integración del método que atiende la ruta; **11** sin ninguna de las tres; ninguno con las tres. Detalle en el anexo B. Con los parches, **toda ruta protegida** tiene al menos la comprobación de 401 sin sesión; solo `GET /v1/discovery/feed`, `GET /v1/discovery/media/{id}/thumb` y `GET /v1/identity/profiles/{id}` (públicas) siguen sin petición HTTP. Esa comprobación no prueba su funcionamiento ni el aislamiento entre cuentas. |
 | 17 | Otras pruebas | Arquitectura (NetArchTest, con caso negativo), integridad SDD, flujo y trazabilidad de PR, sondas de salud y ZAP *baseline* en el despliegue. Hay scripts de sonda (`probe_endpoints.py`, `check_content_safety.ps1`) que **no** se ejecutaron. No se encontraron pruebas de carga ni de rendimiento. |
-| 18 | Instancias en la nube | **No verificado** (no se consultó el portal). Terraform declara 2 por omisión en B1, pero `Memoria.md` registra que **2 instancias seguían bloqueadas por la cuota** y `infra.yml` crea 1 instancia F1. No hay evidencia de que producción tenga 2. |
+| 18 | Instancias en la nube | **2 instancias activas** en plan B1 (máximo 3), según la captura del portal de Azure aportada el 2026-12-01 (*Escalar horizontalmente*). No se comprobó la salud de cada instancia por separado. `infra.yml` crea aparte un entorno efímero de 1 instancia F1. |
 | 19 | Dónde se aplica caché | API: `Cache-Control` (catálogo `public, max-age=3600`, opiniones `public, max-age=60`, imágenes `private, max-age=300`, datos privados `no-store`), ETag en catálogo y perfil, memoria para geocodificación (15 min) y para la intención de búsqueda, y Redis. App: copia local cifrada en SQLite, fotos y adjuntos cifrados en archivos, y memoria. |
 | 20 | ¿Redis? | **Sí:** revocación de sesiones, idempotencia, límites compartidos, tickets y *backplane* de SignalR (o Azure SignalR si está configurado). |
 | 21 | ¿Logout? | **Sí**, `POST /v1/identity/logout`: revoca la sesión y anula el token de acceso. |
 | 22 | Protocolos MCP | **Ninguno en el producto ni en los repositorios** (no hay `.mcp.json`). Durante el desarrollo con Claude Code se usaron conectores MCP externos, por ejemplo el de Atlassian para Jira y Confluence. |
 | 23 | Bases de datos | MongoDB (Atlas), 3 bases (identidad, descubrimiento, interacción), y Redis como apoyo. |
 | 24 | ¿NoSQL? | **Sí:** MongoDB (documental) y Redis (clave-valor). |
-| 25 | ¿Load Balancer? | El *front end* de App Service enruta las peticiones. **El reparto entre varias instancias no está verificado** (ver 18). |
+| 25 | ¿Load Balancer? | Sí: el *front end* de App Service reparte entre las 2 instancias del plan (ver 18). **El reparto no se midió.** |
 | 26 | ¿Terraform u otra IaC? | **Terraform** (`infra/terraform`, `infra.yml`). `terraform validate` corre en CI. No se comprobó que producción se haya creado con él; `docs/infraestructura.md` dice que se creó a mano. |
 | 27 | ¿SSL? | **Sí, comprobado:** TLS 1.2 y 1.3; TLS 1.1 rechazado; HTTP responde 301 a HTTPS; certificado `*.azurewebsites.net` vigente hasta 26/feb/2027. |
 | 28 | ¿API o microservicios? | **API en monolito modular** (Identity, Discovery, Engagement, Screens), con fronteras probadas y outbox. |
@@ -42,7 +42,21 @@ comprobar dice **No verificado**. Redactada con asistencia de Claude Code; revis
 | 32 | Caching, Rate limit, Middleware, Pagination, Indexing, JSON serializers, Compression | **Todos presentes:** Cache-Control/ETag; limitador de ASP.NET y compartido en Redis; middlewares propios; cursores; índices (al menos 45 con nombre propio, incluidos únicos y TTL); `System.Text.Json` con contexto propio; Brotli/Gzip (**comprobado en producción**: `Content-Encoding: br`). |
 | 33 | ¿Versionamiento? | **Sí:** rutas `/v1`, SemVer en `VERSION` verificado en CI, etiquetas `api-vX.Y.Z` y ramas `release/*`. |
 
-## Parches de esta auditoría (NEX-85; pendientes de integrar y desplegar)
+## Actualización posterior del 2026-12-01
+
+| Tema | Comprobado |
+|---|---|
+| NEX-85 | Integrado en `develop` (API #46, app #43). |
+| Producción | Declara `0.6.0+3ec5ea2` y `/health/ready` respondió 200 en 6 de 6 peticiones. **Aún no incluye NEX-85:** no envía las cabeceras nuevas. La respuesta 2 describe la versión consultada antes. |
+| Instancias | 2 activas en B1 (captura del portal). Reemplaza el «no verificado» y la diferencia con la auditoría v2 sobre este punto. |
+| Entornos de GitHub | Al revisarlos no tenían reglas. Después se protegieron `produccion` y `production` (solo `main`, con revisor); `staging` y `firma` siguen sin reglas. |
+| Checks obligatorios | `main` y `develop` de ambos repositorios exigen ya el check final del pipeline, además de `SDD / docs` y `Git / flow`, con 0 aprobaciones. Reemplaza lo dicho en la respuesta 6. |
+| CDN de Cloudflare (NEX-86) | Worker publicado; falta comprobar la caché con una imagen real y activarlo en la API. La respuesta 29 sigue vigente: las imágenes de la app aún no pasan por una CDN. |
+| CDN de Terraform | `cdn.tf` escribe variables `Media__*` que el código no lee: no funcionaría tal como está. |
+
+Pasos pendientes de activación: [activacion-nube.md](activacion-nube.md).
+
+## Parches de esta auditoría (NEX-85; integrados en develop, pendientes de desplegar)
 
 - Cabeceras de seguridad en toda respuesta (`Edge.cs`).
 - IP real detrás del proxy de App Service, solo la última entrada y sin procesarla dos veces.
@@ -55,17 +69,17 @@ comprobar dice **No verificado**. Redactada con asistencia de Claude Code; revis
 
 - Marcar como **obligatorios** en GitHub el pipeline (`5 · Puerta de calidad` en la API y el trabajo de CI verde en la app) y exigir al menos 1 aprobación.
 - Desplegar la API; después comprobar cabeceras, que los límites distingan direcciones y que Application Insights reciba datos (revisar costo y que no lleguen datos personales).
-- Revisar en el portal de Azure instancias, plan y los fallos 502 observados.
+- Revisar en el portal de Azure la causa de los 502 observados.
 - Poner `LANDING_URL=https://nexolocalapp.com.mx` en las variables del repositorio y las URL nuevas en Play Console.
 - OIDC para desplegar la API; DAST sobre rutas reales; alertas; SBOM y firma de artefactos; WAF.
-- Decidir *pinning*, Play Integrity y MobSF. Decidir CDN y segunda instancia (tienen costo y cuota).
+- Decidir *pinning* y Play Integrity, y el proveedor de CDN. El análisis estático móvil (mobsfscan) se prepara aparte.
 - Pruebas funcionales y de aislamiento para las rutas del anexo B; recorrido en teléfono físico.
 
 ## Diferencias con la auditoría v2
 
 | Tema | La auditoría v2 dice | Comprobado ahora |
 |---|---|---|
-| Instancias | 2 en B1 | No verificado; el propio repositorio registra la cuota bloqueada |
+| Instancias | 2 en B1 | Confirmado después con una captura del portal (2 activas) |
 | Observabilidad | Application Insights configurado | El código no enviaba telemetría |
 | Fichas de rutas | Todas tienen ficha | Faltaban 2 (imágenes) |
 | Rutas consumidas por la app | Cerca de 70 | 90 |
