@@ -101,6 +101,36 @@ public sealed class BordeTests(InfraDeSeguridad infra)
             : response.Content.Headers.TryGetValues("X-Content-Type-Options", out var contenido) ? string.Join(",", contenido) : "");
     }
 
+    [Fact]
+    public async Task LasImagenesTienenSuPropioCupo()
+    {
+        using var host = new HostDeSeguridad(infra.CadenaMongo, infra.CadenaRedis);
+        using var client = host.CreateClient();
+        var estados = new List<HttpStatusCode>();
+        // Mas que el cupo publico por minuto, como una pantalla llena de miniaturas.
+        for (var i = 0; i < 75; i++)
+        {
+            using var respuesta = await client.GetAsync($"/v1/discovery/media/{Guid.NewGuid()}/thumb");
+            estados.Add(respuesta.StatusCode);
+        }
+        Assert.DoesNotContain(HttpStatusCode.TooManyRequests, estados);
+
+        // Y no consumen el de las demas rutas publicas.
+        using var categorias = await client.GetAsync("/v1/discovery/categories");
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, categorias.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null, "private, max-age=300")]
+    [InlineData("false", "private, max-age=300")]
+    [InlineData("true", "public, max-age=300")]
+    public void SoloConCdnLasImagenesAdmitenCacheCompartida(string? compartida, string esperada)
+    {
+        var configuracion = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["MediaStorage:SharedCache"] = compartida }).Build();
+        Assert.Equal(esperada, Nexo.Discovery.Endpoints.MediaEndpoints.CacheDeImagen(configuracion));
+    }
+
     [Theory]
     [InlineData(null, null, null, false)]
     [InlineData("nexolocal", null, null, true)]
