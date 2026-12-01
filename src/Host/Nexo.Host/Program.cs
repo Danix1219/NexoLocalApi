@@ -133,6 +133,8 @@ static async Task RunApiAsync(string[] args)
     var app = builder.Build();
     app.Logger.LogInformation("Chat realtime transport: {Transport}", azureChat ? "Azure SignalR" : "Redis backplane");
 
+    Nexo.Host.Edge.UseProxyHeaders(app, app.Configuration);
+    Nexo.Host.Edge.UseSecurityHeaders(app);
     app.UseExceptionHandler();
     app.UseMiddleware<Nexo.Common.Errors.RequestCancellationMiddleware>();
     app.UseResponseCompression();
