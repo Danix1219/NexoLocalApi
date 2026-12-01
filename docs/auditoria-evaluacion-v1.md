@@ -74,7 +74,7 @@ La 0.6.1 (NEX-85 y NEX-86) llegó a `main` por `release/0.6.1` (#50) y se desple
 | Telemetría · URL con `access_token` | Sin resultados. |
 | Telemetría · IP de clientes | Enmascarada: `0.0.0.0` e IPv6 `::`. |
 | Telemetría · correos | **Cerrado en la 0.6.2.** La consulta encontró que OpenIddict registraba en nivel Information el `username` (correo) de cada `POST /connect/token`. La variable `Logging__LogLevel__OpenIddict` del App Service no lo cortó; el filtro se puso en el código (`Program.cs`, #56) y se desplegó en la 0.6.2 (#57). Comprobado: dos inicios de sesión posteriores registrados con código 200 y la consulta de correos sin resultados. Los registros anteriores caducan con la retención de 30 días. |
-| Telemetría duplicada | Conviven el agente automático (`ApplicationInsightsAgent_EXTENSION_VERSION=~3`) y Azure Monitor del código: cada evento llega dos veces. |
+| Telemetría duplicada | Convivían el agente automático (`ApplicationInsightsAgent_EXTENSION_VERSION=~3`) y Azure Monitor del código, y cada evento llegaba dos veces. Se retiraron las variables del agente; queda solo Azure Monitor del código. |
 
 ## Parches de esta auditoría (NEX-85; integrados en develop, pendientes de desplegar)
 
@@ -88,7 +88,7 @@ La 0.6.1 (NEX-85 y NEX-86) llegó a `main` por `release/0.6.1` (#50) y se desple
 ## Pendiente (requiere decisión, costo o acceso)
 
 - Exigir al menos 1 aprobación en los PR (hoy 0; el pipeline ya es obligatorio).
-- Retirar el agente automático de Application Insights para que la telemetría no llegue duplicada.
+
 - Revisar las peticiones sin respuesta ocasionales (cerca de 1 de cada 12 a `/health/ready` el 2026-12-01).
 - Probar desde otra red que el límite distingue direcciones (desde la misma red ya responde 429).
 - Borrar el secreto `AZURE_BACKAPP_PUBLISH_PROFILE` y desactivar la autenticación básica de SCM (OIDC ya funcionó).
