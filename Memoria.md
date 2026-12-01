@@ -813,3 +813,8 @@ Deuda: retención y respaldos (procedimiento propuesto sin ensayar), progreso de
 
 ## Auditoría v2 · Imágenes y CDN (2026-11-27)
 Decisión: el requisito "imágenes en CDN" se da por **cumplido** con Azure Blob Storage, por indicación del profesor (usar el servicio de entrega de la misma nube). Front Door en Terraform queda como mejora opcional, no como pendiente.
+
+## 2026-12-01 · Auditoría de evaluación v1 y parches
+Estado: parches en rama (NEX-85), sin integrar ni desplegar. Informe en `docs/auditoria-evaluacion-v1.md`.
+Verificación: 408 pruebas aprobadas, formato sin cambios, 0 paquetes vulnerables.
+A evitar: afirmar instancias, observabilidad o cobertura sin comprobarlas; activar las cabeceras del proxy dos veces.
