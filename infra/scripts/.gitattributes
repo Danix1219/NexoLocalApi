@@ -1,0 +1,2 @@
+# Se ejecutan en Azure Cloud Shell: con finales CRLF bash no los entiende.
+*.sh text eol=lf

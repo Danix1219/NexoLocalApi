@@ -818,3 +818,8 @@ Decisión: el requisito "imágenes en CDN" se da por **cumplido** con Azure Blob
 Estado: parches en rama (NEX-85), sin integrar ni desplegar. Informe en `docs/auditoria-evaluacion-v1.md`.
 Verificación: 408 pruebas aprobadas, formato sin cambios, 0 paquetes vulnerables.
 A evitar: afirmar instancias, observabilidad o cobertura sin comprobarlas; activar las cabeceras del proxy dos veces.
+
+## 2026-12-01 · CDN opcional, OIDC, alertas y límite de imágenes
+Estado: en rama (NEX-86), sin integrar ni desplegar. Pasos fuera del código en `docs/activacion-nube.md`.
+Verificado: 2 instancias B1 activas (captura del portal).
+A evitar: dar por válido `infra/terraform/cdn.tf` (usa claves `Media__*` que el código no lee); registrar claves de límite con IP o cuenta; activar `MediaStorage__PublicBaseUrl` de la CDN antes de ver `X-Cdn-Cache: HIT`.

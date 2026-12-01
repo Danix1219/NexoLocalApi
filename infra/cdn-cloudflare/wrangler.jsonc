@@ -1,0 +1,11 @@
+// CDN de imagenes en media.nexolocalapp.com.mx. Se publica a mano: npx wrangler deploy
+{
+  "name": "nexo-media-cdn",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "media.nexolocalapp.com.mx", "custom_domain": true }],
+  "vars": {
+    "ORIGEN": "https://nexolocal-ekfpbudfewd4g0cp.northcentralus-01.azurewebsites.net"
+  }
+}

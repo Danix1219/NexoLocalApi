@@ -103,6 +103,7 @@ static async Task RunApiAsync(string[] args)
             await NexoProblem.From(NexoCodes.RateLimitExceeded, "Demasiadas solicitudes.", context.HttpContext).ExecuteAsync(context.HttpContext);
 
         AddFixedWindow(options, NexoRateLimits.Public, NexoRateLimits.PublicPerMinute, ByIp);
+        AddFixedWindow(options, NexoRateLimits.Media, NexoRateLimits.MediaPerMinute, ByIp);
         AddFixedWindow(options, NexoRateLimits.Auth, NexoRateLimits.AuthPerMinute, ByIp);
         AddFixedWindow(options, NexoRateLimits.User, NexoRateLimits.UserPerMinute, BySubject);
         AddFixedWindow(options, NexoRateLimits.Chat, NexoRateLimits.ChatPerMinute, BySubject);
@@ -185,8 +186,11 @@ static async Task RunApiAsync(string[] args)
         var policy = context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
         var subject = context.User.FindFirst("sub")?.Value;
         var personal = policy is NexoRateLimits.User or NexoRateLimits.Chat && !string.IsNullOrEmpty(subject);
-        var partition = personal ? $"{policy}:{subject}" : context.Connection.RemoteIpAddress?.ToString() ?? "desconocida";
-        var maximum = personal && policy == NexoRateLimits.User ? NexoRateLimits.UserPerMinute : NexoRateLimits.PublicPerMinute;
+        var media = policy == NexoRateLimits.Media;
+        var address = context.Connection.RemoteIpAddress?.ToString() ?? "desconocida";
+        var partition = personal ? $"{policy}:{subject}" : media ? $"{policy}:{address}" : address;
+        var maximum = personal && policy == NexoRateLimits.User ? NexoRateLimits.UserPerMinute
+            : media ? NexoRateLimits.MediaPerMinute : NexoRateLimits.PublicPerMinute;
         if (!await limiter.IsAllowedAsync(partition, maximum, TimeSpan.FromMinutes(1), context.RequestAborted))
         {
             await NexoProblem.From(NexoCodes.RateLimitExceeded, "Demasiadas solicitudes.", context).ExecuteAsync(context);
