@@ -19,6 +19,7 @@ using Nexo.Identity.Endpoints;
 using Nexo.Identity.Infrastructure;
 using Nexo.Outbox;
 using Nexo.Screens.Endpoints;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Scalar.AspNetCore;
 
 // Primero el .env global: todas las variables salen de ahi.
@@ -130,9 +131,17 @@ static async Task RunApiAsync(string[] args)
     // Engagement keeps its own outbox: this worker turns its events into notifications and push.
     builder.Services.AddHostedService<Nexo.Engagement.Infrastructure.Notifications.EngagementOutboxDispatcher>();
 
+    // Observabilidad (trazas, metricas y registros) solo si el entorno da la cadena de Application
+    // Insights. La instrumentacion oculta por defecto los valores de la cadena de consulta, que aqui
+    // puede llevar busquedas, coordenadas o el ticket del chat.
+    if (!string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+        builder.Services.AddOpenTelemetry().UseAzureMonitor();
+
     var app = builder.Build();
     app.Logger.LogInformation("Chat realtime transport: {Transport}", azureChat ? "Azure SignalR" : "Redis backplane");
 
+    Nexo.Host.Edge.UseProxyHeaders(app, app.Configuration);
+    Nexo.Host.Edge.UseSecurityHeaders(app);
     app.UseExceptionHandler();
     app.UseMiddleware<Nexo.Common.Errors.RequestCancellationMiddleware>();
     app.UseResponseCompression();

@@ -5,4 +5,7 @@ updates:
     target-branch: develop
     schedule:
       interval: weekly
+    # Una version recien publicada espera una semana: da tiempo a que se detecte si viene alterada.
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
