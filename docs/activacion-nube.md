@@ -57,7 +57,8 @@ El código de NEX-85 activa Azure Monitor si existe `APPLICATIONINSIGHTS_CONNECT
    valor en capturas ni documentos.
 2. Si vas a usar telemetría: en Application Insights revisa **Usage and estimated costs** y fija un
    **Daily cap** bajo; deja la retención en 30 días.
-3. Integra antes el cambio que quita la IP y la cuenta del registro del límite de peticiones.
+3. Confirma que el despliegue incluya el cambio que quita la IP y la cuenta del registro del límite de
+   peticiones (ya integrado en `develop`).
 
 **Qué se envía:** trazas de peticiones, dependencias HTTP, métricas, excepciones y registros. La ruta
 de la petición incluye identificadores internos (por ejemplo `/v1/identity/profiles/{id}`). Una
