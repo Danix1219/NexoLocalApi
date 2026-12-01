@@ -56,6 +56,26 @@ comprobar dice **No verificado**. Redactada con asistencia de Claude Code; revis
 
 Pasos pendientes de activación: [activacion-nube.md](activacion-nube.md).
 
+## Despliegue 0.6.1 y activación en la nube (2026-12-01, tarde)
+
+La 0.6.1 (NEX-85 y NEX-86) llegó a `main` por `release/0.6.1` (#50) y se desplegó; develop se volvió a alinear con main (#55).
+
+| Tema | Comprobado |
+|---|---|
+| Despliegue | Por **OIDC** con identidad administrada (paso «Desplegar con OIDC»; el del perfil se omitió). El primer intento falló: GitHub envió el *subject* con IDs (`repo:Danix1219@172644279/NexoLocalApi@1443585638:environment:produccion`) y solo existía el de nombres. Se agregó la segunda credencial y `oidc-despliegue.sh` crea ya las dos (#54). |
+| Aprobación | El entorno `produccion` pide revisor y solo admite `main`; los administradores pueden saltarse la regla (decisión del equipo, queda registrado). |
+| DAST | OWASP ZAP baseline pasó en el despliegue; etiqueta `api-v0.6.1`. |
+| Cabeceras | `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. |
+| Límite de peticiones | Ráfaga de 200 peticiones a `/v1/discovery/categories`: 131 respuestas 429. |
+| CDN de Cloudflare | Activado: `MediaStorage__PublicBaseUrl=https://media.nexolocalapp.com.mx` y `SharedCache=true`. Una miniatura real respondió 200 con `X-Cdn-Cache: MISS` y después `HIT`. Las imágenes anteriores conservan su dirección. |
+| Salud | Health check del App Service en `/health/ready`. |
+| Alertas | Grupo `ag-nexo-avisos` con correo verificado y prueba recibida; 5 reglas: 5xx, lentitud, salud, CPU y memoria. `alertas.sh` leía el plan con `appServicePlanId` (vacío); corregido a `serverFarmId`. |
+| Costos | Presupuesto mensual de 30 USD con avisos al 50 % y 80 %. Application Insights: límite diario 0.1 GB y retención de 30 días. |
+| Telemetría · URL con `access_token` | Sin resultados. |
+| Telemetría · IP de clientes | Enmascarada: `0.0.0.0` e IPv6 `::`. |
+| **Telemetría · correos** | **Hallazgo abierto.** OpenIddict registra en nivel Information el `username` (correo) de cada `POST /connect/token`, y llega a Application Insights por el agente automático (`al_il`) y por Azure Monitor. Se puso `Logging__LogLevel__OpenIddict=Warning` en el App Service y los registros siguieron apareciendo; no se determinó la causa. Los registros existentes caducan con la retención de 30 días. |
+| Telemetría duplicada | Conviven el agente automático (`ApplicationInsightsAgent_EXTENSION_VERSION=~3`) y Azure Monitor del código: cada evento llega dos veces. |
+
 ## Parches de esta auditoría (NEX-85; integrados en develop, pendientes de desplegar)
 
 - Cabeceras de seguridad en toda respuesta (`Edge.cs`).
@@ -67,11 +87,13 @@ Pasos pendientes de activación: [activacion-nube.md](activacion-nube.md).
 
 ## Pendiente (requiere decisión, costo o acceso)
 
-- Marcar como **obligatorios** en GitHub el pipeline (`5 · Puerta de calidad` en la API y el trabajo de CI verde en la app) y exigir al menos 1 aprobación.
-- Desplegar la API; después comprobar cabeceras, que los límites distingan direcciones y que Application Insights reciba datos (revisar costo y que no lleguen datos personales).
+- Exigir al menos 1 aprobación en los PR (hoy 0; el pipeline ya es obligatorio).
+- **Correos en la telemetría:** fijar `"OpenIddict": "Warning"` en `appsettings.json` y desplegar, y retirar el agente automático de Application Insights para no duplicar; comprobar con la consulta de correos que no aparecen registros nuevos.
+- Probar desde otra red que el límite distingue direcciones (desde la misma red ya responde 429).
+- Borrar el secreto `AZURE_BACKAPP_PUBLISH_PROFILE` y desactivar la autenticación básica de SCM (OIDC ya funcionó).
 - Revisar en el portal de Azure la causa de los 502 observados.
 - Poner `LANDING_URL=https://nexolocalapp.com.mx` en las variables del repositorio y las URL nuevas en Play Console.
-- OIDC para desplegar la API; DAST sobre rutas reales; alertas; SBOM y firma de artefactos; WAF.
+- DAST sobre rutas reales; SBOM y firma de artefactos; WAF.
 - Decidir *pinning* y Play Integrity, y el proveedor de CDN. El análisis estático móvil (mobsfscan) se prepara aparte.
 - Pruebas funcionales y de aislamiento para las rutas del anexo B; recorrido en teléfono físico.
 

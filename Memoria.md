@@ -823,3 +823,9 @@ A evitar: afirmar instancias, observabilidad o cobertura sin comprobarlas; activ
 Estado: en rama (NEX-86), sin integrar ni desplegar. Pasos fuera del código en `docs/activacion-nube.md`.
 Verificado: 2 instancias B1 activas (captura del portal).
 A evitar: dar por válido `infra/terraform/cdn.tf` (usa claves `Media__*` que el código no lee); registrar claves de límite con IP o cuenta; activar `MediaStorage__PublicBaseUrl` de la CDN antes de ver `X-Cdn-Cache: HIT`.
+
+## 2026-12-01 · Release 0.6.1 desplegada y nube activada
+Estado: 0.6.1 en producción por OIDC; CDN de Cloudflare activa; health check, 5 alertas, presupuesto y límite diario de Application Insights configurados. Detalle en `docs/auditoria-evaluacion-v1.md`.
+Verificado: cabeceras, 429, CDN `MISS`→`HIT`, ZAP, IP enmascarada y sin `access_token` en URL.
+Abierto: OpenIddict envía el correo del login a Application Insights; la variable `Logging__LogLevel__OpenIddict=Warning` no lo cortó. Llevar el nivel a `appsettings.json` y retirar el agente automático (`ApplicationInsightsAgent_EXTENSION_VERSION`), que duplica la telemetría.
+A evitar: registrar en Azure solo el *subject* OIDC sin IDs (GitHub envió el formato con IDs); leer el plan con `appServicePlanId` (viene vacío, usar `serverFarmId`); empujar directo a `release/*` (hay regla: entra por PR desde `fix/*`); usar «Update branch» en un PR main→develop (escribe en main protegida).
