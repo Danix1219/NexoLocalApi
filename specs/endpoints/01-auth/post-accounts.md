@@ -125,7 +125,7 @@ Documento creado:
   _id: UUID_v7, email: "ana.lopez@example.com", passwordHash: "<argon2id>",
   emailVerifiedAt: ISODate, name: "Ana López",
   currentMode: "client", hasProvider: false, status: "active",
-  termsAcceptedAt: ISODate, termsVersion: "2026-10-20",
+  termsAcceptedAt: ISODate, termsVersion: "2026-11-30",
   createdAt: ISODate, updatedAt: ISODate
 }
 ```

@@ -34,7 +34,7 @@ public sealed class AccountRegistrationService(
     IIdentityEvents events,
     IClock clock)
 {
-    public const string TermsVersion = "2026-10-20";
+    public const string TermsVersion = "2026-11-30";
     private static readonly int[] AllowedRadius = [2, 5, 10, 20];
 
     public async Task<Result<AccountCreated>> CreateAsync(RegisterAccount request, CancellationToken ct)
