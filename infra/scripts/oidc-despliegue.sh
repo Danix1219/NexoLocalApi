@@ -18,11 +18,18 @@ az identity create --resource-group "$GRUPO" --name "$IDENTIDAD" --output none
 CLIENT_ID=$(az identity show --resource-group "$GRUPO" --name "$IDENTIDAD" --query clientId --output tsv)
 PRINCIPAL_ID=$(az identity show --resource-group "$GRUPO" --name "$IDENTIDAD" --query principalId --output tsv)
 
-az identity federated-credential create --resource-group "$GRUPO" --identity-name "$IDENTIDAD" \
-  --name github-produccion \
-  --issuer https://token.actions.githubusercontent.com \
-  --subject "repo:${REPOSITORIO}:environment:${ENTORNO}" \
-  --audiences api://AzureADTokenExchange --output none
+# GitHub puede mandar el subject con los IDs del dueno y del repositorio (formato inmutable);
+# el 2026-12-01 llego asi y el formato sin IDs fue rechazado. Se registran los dos.
+REPOSITORIO_IDS="Danix1219@172644279/NexoLocalApi@1443585638"
+credencial() { # nombre, subject
+  az identity federated-credential create --resource-group "$GRUPO" --identity-name "$IDENTIDAD" \
+    --name "$1" \
+    --issuer https://token.actions.githubusercontent.com \
+    --subject "$2" \
+    --audiences api://AzureADTokenExchange --output none
+}
+credencial github-produccion "repo:${REPOSITORIO}:environment:${ENTORNO}"
+credencial github-produccion-ids "repo:${REPOSITORIO_IDS}:environment:${ENTORNO}"
 
 # La identidad recien creada tarda en propagarse.
 for intento in 1 2 3 4 5 6; do
