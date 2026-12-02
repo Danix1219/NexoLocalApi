@@ -49,6 +49,9 @@ public static class IdentityInfrastructureRegistration
         services.AddHostedService<AccountEventRelay>();
         // Baja de cuenta entre dominios (nv-12). Se puede detener en un entorno sin tocar los datos.
         services.AddScoped<AccountLifecycleCoordinator>();
+        services.AddScoped<IAccountEraser>(provider => provider.GetRequiredService<AccountLifecycleCoordinator>());
+        // Desde esta fecha la baja es inmediata; las anteriores conservan sus 30 dias para cancelar.
+        services.AddSingleton(AccountDeletionPolicy.From(configuration["Accounts:Deletion:InstantFrom"]));
         if (!string.Equals(configuration["Accounts:Deletion:DisableWorker"], "true", StringComparison.OrdinalIgnoreCase))
             services.AddHostedService<AccountLifecycleWorker>();
         services.AddScoped<IEmailVerificationStore, RedisEmailVerificationStore>();

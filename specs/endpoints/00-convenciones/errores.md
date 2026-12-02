@@ -83,7 +83,7 @@
 | 401 | `auth.token_revoked` | `jti` en la lista negra tras un logout |
 | 401 | `auth.refresh_reused` | Refresh ya rotado: se revoca toda la familia |
 | 403 | `auth.email_not_verified` | |
-| 403 | `account.pending_deletion` | La cuenta está en los 30 días de baja |
+| 403 | `account.pending_deletion` | La cuenta está en baja (los 30 días de una baja anterior, o los segundos en que termina una baja inmediata) |
 | 409 | `account.concurrent_update` | La revisión cambió durante la escritura; consultar y reintentar |
 | 409 | `account.already_pending_deletion` | Solicitud repetida; se conserva la fecha original |
 | 409 | `account.not_pending_deletion` | No hay una baja que cancelar |

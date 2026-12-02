@@ -59,7 +59,8 @@ public sealed class CuentaTests(InfraDeSeguridad infra)
                 ["Mongo:ConnectionString"] = infra.CadenaMongo,
                 ["Redis:ConnectionString"] = infra.CadenaRedis,
                 ["ContentSafety:Endpoint"] = safetyConfigured ? "https://moderacion.invalid" : "",
-                ["ContentSafety:ApiKey"] = safetyConfigured ? Config.ClaveHmac : ""
+                ["ContentSafety:ApiKey"] = safetyConfigured ? Config.ClaveHmac : "",
+                ["Accounts:Deletion:InstantFrom"] = "2999-12-31T00:00:00Z"
             }));
             return base.CreateHost(builder);
         }

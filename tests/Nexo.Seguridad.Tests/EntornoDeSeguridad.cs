@@ -68,7 +68,10 @@ public sealed class HostDeSeguridad(string mongo, string redis) : WebApplication
             ["Mongo:ConnectionString"] = mongo,
             ["Redis:ConnectionString"] = redis
             ,
-            ["MediaStorage:ConnectionString"] = ""
+            ["MediaStorage:ConnectionString"] = "",
+            // Por defecto el servidor de pruebas conserva el plazo de 30 dias para cancelar la baja; las
+            // pruebas de la baja inmediata sustituyen la politica.
+            ["Accounts:Deletion:InstantFrom"] = "2999-12-31T00:00:00Z"
         }));
         return base.CreateHost(builder);
     }

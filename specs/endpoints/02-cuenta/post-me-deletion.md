@@ -8,9 +8,28 @@
 | Spec SDD | nv-12 (coordinación global); nv-04 (cuenta local) |
 | Idempotente | Sí sobre el estado: repetir no adelanta la fecha y responde `409` con la fecha vigente |
 
+## 0. Baja inmediata (desde 2026-12-02)
+
+**La baja ya no tiene plazo para arrepentirse.** Al confirmar con la contraseña, la cuenta y sus datos se
+eliminan **en la misma petición**; no hay pantalla de recuperación ni se puede cancelar. Cumple con holgura
+el límite de la constitución §IV.2 (borrado real en ≤ 30 días).
+
+| | Baja inmediata (solicitudes desde `Accounts:Deletion:InstantFrom`, por omisión 2026-12-02) | Baja anterior |
+|---|---|---|
+| Plazo para cancelar | Ninguno | 30 días (se respeta: ya se había prometido) |
+| Respuesta | `200 OK` con `status: "deleted"`; `202 Accepted` con `pendingDeletion` solo si algo falló y lo termina el ciclo de fondo en segundos | `202 Accepted` con `pendingDeletion` |
+| `effectiveAt` | = `deletionRequestedAt` | + 30 días |
+| `daysRemaining` / `canCancel` | `0` / `false` | `1–30` / `true` |
+| Correo | Solo el aviso final «Tu cuenta se eliminó». **No** se envía el de «solicitud de baja», que prometería un plazo inexistente | Aviso de solicitud y aviso final |
+| Pedidos aceptados | Se cancelan al instante y se avisa a la contraparte | Se esperan hasta vencer el plazo |
+
+El orden es: se marca `pendingDeletion` y se revocan las sesiones (la cuenta deja de funcionar de inmediato), se borra
+cada dominio y por último se anonimiza la cuenta. El borrado de cada dominio se reintenta solo, así que una
+falla a medias nunca se presenta como terminada.
+
 ## 1. Función
 
-Inicia la baja de la cuenta con **ventana de gracia de 30 días**, que es lo que exige la constitución
+Inicia la baja de la cuenta con **ventana de gracia de 30 días** (solo para las bajas anteriores a la baja inmediata; ver §0), que es lo que exige la constitución
 §IV.2 (derechos ARCO, LFPDPPP: borrado real en ≤ 30 días con anonimización). Durante la ventana la
 cuenta queda en `pendingDeletion`. La [cancelación](delete-me-deletion.md) requiere una sesión
 válida. Desde este incremento, login/refresh emiten un token `recovery_only` durante la gracia.
@@ -44,7 +63,7 @@ Content-Type: application/json
 
 ## 3. Respuesta
 
-`202 Accepted`
+`200 OK` si la cuenta ya quedó eliminada; `202 Accepted` si falta terminar (ver §0). Ejemplo de la baja anterior:
 
 ```json
 {
