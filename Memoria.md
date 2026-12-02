@@ -823,3 +823,8 @@ A evitar: afirmar instancias, observabilidad o cobertura sin comprobarlas; activ
 Estado: en rama (NEX-86), sin integrar ni desplegar. Pasos fuera del código en `docs/activacion-nube.md`.
 Verificado: 2 instancias B1 activas (captura del portal).
 A evitar: dar por válido `infra/terraform/cdn.tf` (usa claves `Media__*` que el código no lee); registrar claves de límite con IP o cuenta; activar `MediaStorage__PublicBaseUrl` de la CDN antes de ver `X-Cdn-Cache: HIT`.
+
+## 2026-12-02 · Baja de cuenta inmediata
+Estado: implementado en local, sin integrar ni desplegar. La baja borra en la misma petición (`AccountDeletionPolicy`, `IAccountEraser`); las solicitudes anteriores a `Accounts:Deletion:InstantFrom` (2026-12-02) conservan sus 30 días.
+Verificación: pruebas de baja y cuenta de principio a fin, incluidas las del camino inmediato y las del camino anterior.
+A evitar: mandar el correo de «solicitud de baja» en una baja inmediata (promete un plazo que no existe); borrar a quien ya tenía un plazo de 30 días prometido; dejar sin sesión revocada una cuenta pendiente.
