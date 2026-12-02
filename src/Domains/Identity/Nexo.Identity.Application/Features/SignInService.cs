@@ -17,7 +17,8 @@ public sealed class SignInService(
     IPasswordHasher hasher,
     ILoginLockStore locks,
     IIdentityEvents events,
-    IClock clock)
+    IClock clock,
+    AccountDeletionPolicy deletion)
 {
     public const int MaxFailedAttempts = 5;
     public static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(15);
@@ -61,7 +62,7 @@ public sealed class SignInService(
         }
 
         if (account.Status == AccountStatus.PendingDeletion &&
-            (account.DeletionRequestedAt is null || account.DeletionRequestedAt + AccountManagement.DeletionGrace <= clock.UtcNow))
+            (account.DeletionRequestedAt is not { } requestedAt || deletion.IsDue(requestedAt, clock.UtcNow)))
         {
             return Result<Account>.Failure(
                 NexoCodes.AccountPendingDeletion,

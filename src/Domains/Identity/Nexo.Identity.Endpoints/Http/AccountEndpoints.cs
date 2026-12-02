@@ -95,10 +95,13 @@ public static class AccountEndpoints
             return result.Match<IResult>(value => value.AlreadyPending
                     ? ExtendedProblem(NexoCodes.AccountAlreadyPendingDeletion, http, new Dictionary<string, object?>
                     { ["deletionRequestedAt"] = value.DeletionRequestedAt, ["effectiveAt"] = value.EffectiveAt })
-                    : Results.Accepted(value: new DeletionResponse(
-                        value.Status, value.DeletionRequestedAt, value.EffectiveAt, value.DaysRemaining, value.CanCancel)),
+                    : value.Status == Nexo.Identity.Domain.Accounts.AccountStatus.Deleted
+                        ? Results.Ok(new DeletionResponse(
+                            value.Status, value.DeletionRequestedAt, value.EffectiveAt, value.DaysRemaining, value.CanCancel))
+                        : Results.Accepted(value: new DeletionResponse(
+                            value.Status, value.DeletionRequestedAt, value.EffectiveAt, value.DaysRemaining, value.CanCancel)),
                 error => NexoProblem.From(error, http));
-        })).Produces<DeletionResponse>(202);
+        })).Produces<DeletionResponse>(200).Produces<DeletionResponse>(202);
 
         Document(own.MapDelete("/me/deletion", async (HttpContext http, AccountManagement service, CancellationToken ct) =>
         {
