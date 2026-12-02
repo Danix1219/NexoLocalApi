@@ -16,9 +16,9 @@ public sealed record DeletionCancelled(string Status, DateTime CancelledAt, stri
 public sealed partial class AccountManagement(
     IAccountManagementStore store, IAccountRepository accounts, IAccountProfileSafety safety,
     IDeviceRegistry devices, IPasswordHasher passwords,
-    ISessionTerminator sessions, IIdentityEvents events, IClock clock)
+    ISessionTerminator sessions, IIdentityEvents events, IClock clock,
+    IAccountEraser eraser, AccountDeletionPolicy policy)
 {
-    public static readonly TimeSpan DeletionGrace = TimeSpan.FromDays(30);
 
     public async Task<Result<AccountView>> GetAsync(Guid id, CancellationToken ct)
     {
@@ -149,8 +149,12 @@ public sealed partial class AccountManagement(
         // Reintentar una solicitud pendiente reejecuta estos efectos idempotentes si hubo un fallo.
         await devices.RemoveAsync(id, null, true, ct);
         await sessions.RevokeAllForAccountAsync(id, ct);
-        var effective = requestedAt.Value + DeletionGrace;
-        return Result<DeletionRequested>.Success(new DeletionRequested(AccountStatus.PendingDeletion, requestedAt.Value,
+        var effective = policy.EffectiveAt(requestedAt.Value);
+        // Baja inmediata: se borra en esta misma peticion. Si algo falla, el proceso de fondo termina el
+        // trabajo en segundos y la cuenta ya no puede usarse mientras tanto.
+        var status = AccountStatus.PendingDeletion;
+        if (!already && policy.IsInstant(requestedAt.Value) && await eraser.EraseNowAsync(id, ct)) status = AccountStatus.Deleted;
+        return Result<DeletionRequested>.Success(new DeletionRequested(status, requestedAt.Value,
             effective, Math.Clamp((int)Math.Ceiling((effective - now).TotalDays), 0, 30), effective > now, already));
     }
 
@@ -162,7 +166,7 @@ public sealed partial class AccountManagement(
         if (account.Status != AccountStatus.PendingDeletion)
             return Result<DeletionCancelled>.Failure(NexoCodes.AccountNotPendingDeletion, "No hay una baja pendiente.");
         var now = clock.UtcNow;
-        if (account.DeletionRequestedAt is null || account.DeletionRequestedAt + DeletionGrace <= now)
+        if (account.DeletionRequestedAt is not { } requestedAt || policy.IsDue(requestedAt, now))
             return Result<DeletionCancelled>.Failure(NexoCodes.AccountDeletionAlreadyExecuted, "Vencio la ventana para cancelar.");
         if (!await store.ApplyAsync(account, new AccountWrite("account.deletion_cancelled", Status: AccountStatus.Active), now, ct))
             return Conflict<DeletionCancelled>();

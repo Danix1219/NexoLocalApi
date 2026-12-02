@@ -27,7 +27,8 @@ public sealed class AccountLifecycleCoordinator(
     IAccountSubjectResolver subjects,
     ISessionTerminator sessions,
     IClock clock,
-    ILogger<AccountLifecycleCoordinator> logger)
+    AccountDeletionPolicy deletion,
+    ILogger<AccountLifecycleCoordinator> logger) : IAccountEraser
 {
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(5);
     private const int BatchSize = 20;
@@ -59,9 +60,36 @@ public sealed class AccountLifecycleCoordinator(
         return done;
     }
 
-    private static bool Due(Account account, DateTime now) =>
+    private bool Due(Account account, DateTime now) =>
         account.Status == AccountStatus.PendingDeletion &&
-        account.DeletionRequestedAt is { } requested && requested + AccountManagement.DeletionGrace <= now;
+        account.DeletionRequestedAt is { } requested && deletion.IsDue(requested, now);
+
+    /// <summary>Borra de inmediato una cuenta con baja vencida. Si otro proceso ya la atiende o algo falla, devuelve falso y el ciclo la termina.</summary>
+    public async Task<bool> EraseNowAsync(Guid accountId, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var f = Builders<Account>.Filter;
+        var free = f.Or(f.Eq(a => a.LifecycleLeaseUntil, null), f.Lt(a => a.LifecycleLeaseUntil, now));
+        var account = await collections.Accounts.FindOneAndUpdateAsync(
+            f.Eq(a => a.Id, accountId) & f.Eq(a => a.Status, AccountStatus.PendingDeletion) & free,
+            Builders<Account>.Update.Set(a => a.LifecycleLeaseUntil, now + Lease),
+            new FindOneAndUpdateOptions<Account> { ReturnDocument = ReturnDocument.After }, ct);
+        if (account is null) return false;
+        try
+        {
+            if (!Due(account, now)) { await ReleaseAsync(account.Id, ct); return false; }
+            await ProcessAsync(account, ct);
+            await ReleaseAsync(account.Id, ct);
+            return true;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            // El lease vence solo y el ciclo de fondo continua donde quedo. Sin datos personales en el registro.
+            logger.LogWarning("El borrado inmediato de una cuenta quedó pendiente ({Error}); lo termina el ciclo de fondo.", error.GetType().Name);
+            return false;
+        }
+    }
 
     private async Task<Account?> ClaimAsync(List<Guid> skip, CancellationToken ct)
     {
@@ -70,7 +98,10 @@ public sealed class AccountLifecycleCoordinator(
         var pending = f.Eq(a => a.Status, AccountStatus.PendingDeletion);
         var work = f.Or(
             pending & f.Ne(a => a.SuspensionDone, true),
-            pending & f.Lte(a => a.DeletionRequestedAt, now - AccountManagement.DeletionGrace),
+            // Bajas inmediatas (sin plazo) y bajas anteriores cuyo plazo de 30 dias ya vencio.
+            pending & f.Gte(a => a.DeletionRequestedAt, deletion.InstantFrom) & f.Lte(a => a.DeletionRequestedAt, now),
+            pending & f.Lt(a => a.DeletionRequestedAt, deletion.InstantFrom) &
+                f.Lte(a => a.DeletionRequestedAt, now - AccountDeletionPolicy.LegacyGrace),
             f.Eq(a => a.Status, AccountStatus.Active) & f.Ne(a => a.SuspendedAt, null));
         // `Eq null` también coincide con los documentos anteriores, que no tienen el campo.
         var free = f.Or(f.Eq(a => a.LifecycleLeaseUntil, null), f.Lt(a => a.LifecycleLeaseUntil, now));

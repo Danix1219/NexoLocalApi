@@ -10,7 +10,8 @@ public sealed record AccountDeletedNotice(string Email)
 
     public const string Subject = "Tu cuenta de Nexo Local se eliminó";
     public const string Body =
-        "Tu cuenta de Nexo Local se eliminó y ya no puedes iniciar sesión con ella.\n\n" +
+        "Tu cuenta de Nexo Local se eliminó y ya no puedes iniciar sesión con ella. La eliminación es definitiva: no hay un plazo para recuperarla.\n\n" +
+        "Borramos tu perfil, tus publicaciones, tus solicitudes, tus mensajes, tus fotos y tus datos de contacto.\n\n" +
         "Para no alterar el historial de otras personas se conservan los pedidos terminados, sin su descripción " +
         "ni domicilio, y las opiniones, sin tu nombre.\n\n" +
         "Si quieres volver, puedes registrarte de nuevo con este correo.";

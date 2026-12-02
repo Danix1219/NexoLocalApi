@@ -13,6 +13,13 @@ public sealed record AccountWrite(
     string? Mode = null, string? Phone = null, string? Status = null,
     DateTime? DeletionRequestedAt = null, string? DeletionReason = null);
 
+/// <summary>Ejecuta de inmediato el borrado de una cuenta cuya baja ya venció.</summary>
+public interface IAccountEraser
+{
+    /// <summary>Devuelve <c>true</c> si la cuenta quedó borrada; <c>false</c> si algo falló o ya la atiende otro proceso (se reintenta solo).</summary>
+    Task<bool> EraseNowAsync(Guid accountId, CancellationToken ct);
+}
+
 public interface IAccountManagementStore
 {
     Task<AccountView?> ReadAsync(Guid accountId, CancellationToken ct);

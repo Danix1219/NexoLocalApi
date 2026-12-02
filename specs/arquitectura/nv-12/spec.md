@@ -159,7 +159,8 @@ Estado: implementado y probado de forma local; revisión humana y aceptación pe
 - FR-DEL-001: Cada dominio implementa `IAccountDataLifecycle` (ocultar, restaurar, borrar) sobre su propia base. Las tres operaciones son idempotentes.
 - FR-DEL-002: Al pedir la baja se ocultan perfil y trabajos, se cierran las solicitudes abiertas, se cancelan los pedidos `pending` y las conversaciones no admiten mensajes nuevos. El ciclo corre cada 10 s.
 - FR-DEL-003: Al cancelar dentro del plazo vuelven perfil, trabajos y conversaciones. Solicitudes cerradas y pedidos cancelados no vuelven.
-- FR-DEL-004: A los 30 días se borra en todos los dominios. Los pedidos `accepted` se cancelan. Solo sobreviven pedidos resueltos (sin texto ni domicilio) y opiniones. El perfil queda como cascarón sin datos porque lo referencian.
+- FR-DEL-008 (2026-12-02): la baja es **inmediata**: se borra en todos los dominios y se anonimiza en la misma petición, sin plazo para cancelar; las bajas anteriores a esa fecha conservan sus 30 días (`Accounts:Deletion:InstantFrom`). Un fallo a medias deja la cuenta inutilizable y el ciclo la termina.
+- FR-DEL-004: A los 30 días se borra en todos los dominios (bajas anteriores a FR-DEL-008). Los pedidos `accepted` se cancelan. Solo sobreviven pedidos resueltos (sin texto ni domicilio) y opiniones. El perfil queda como cascarón sin datos porque lo referencian.
 - FR-DEL-005: Cada dominio confirma al terminar (`erasedDomains`). La cuenta se anonimiza al final y el correo queda libre. Un borrado parcial sigue como pendiente y se reintenta.
 - FR-DEL-006: Un lease por cuenta permite varias réplicas. `Accounts:Deletion:DisableWorker=true` detiene el ciclo sin tocar datos.
 - NFR-DEL-001: Los registros no incluyen datos personales; se borran los mensajes de outbox de Identity que contienen el correo o la cuenta.

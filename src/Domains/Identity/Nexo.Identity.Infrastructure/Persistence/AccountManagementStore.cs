@@ -3,12 +3,13 @@ using System.Text;
 using System.Text.Json;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using Nexo.Identity.Application.Features;
 using Nexo.Identity.Application.Ports;
 using Nexo.Identity.Domain.Accounts;
 
 namespace Nexo.Identity.Infrastructure.Persistence;
 
-public sealed class MongoAccountManagementStore(IdentityCollections collections) : IAccountManagementStore
+public sealed class MongoAccountManagementStore(IdentityCollections collections, AccountDeletionPolicy deletion) : IAccountManagementStore
 {
     public Task<AccountView?> ReadAsync(Guid id, CancellationToken ct) => collections.Accounts
         .Find(a => a.Id == id)
@@ -27,7 +28,7 @@ public sealed class MongoAccountManagementStore(IdentityCollections collections)
         var filter = f.Eq(a => a.Id, expected.Id) & f.Eq(a => a.Status, expected.Status) & version &
                      f.Not(f.SizeGte(a => a.PendingEvents, 64));
         if (change.Status == AccountStatus.Active)
-            filter &= f.Gt(a => a.DeletionRequestedAt, now - TimeSpan.FromDays(30));
+            filter &= f.Gt(a => a.DeletionRequestedAt, now - AccountDeletionPolicy.LegacyGrace);
         if (change.Mode == AccountMode.Provider)
             filter &= f.Eq(a => a.HasProvider, true);
 
@@ -53,7 +54,7 @@ public sealed class MongoAccountManagementStore(IdentityCollections collections)
             currentMode = change.Mode ?? expected.CurrentMode,
             phone = change.Phone,
             status = change.Status ?? expected.Status,
-            effectiveAt = change.DeletionRequestedAt?.AddDays(30)
+            effectiveAt = change.DeletionRequestedAt is { } requested ? deletion.EffectiveAt(requested) : (DateTime?)null
         });
         var auditPayload = JsonSerializer.Serialize(new { accountId = expected.Id, type = change.EventType, at = now, previousHash = expected.AuditHash });
         var auditHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(auditPayload)));
@@ -62,10 +63,14 @@ public sealed class MongoAccountManagementStore(IdentityCollections collections)
             new(Guid.CreateVersion7(), change.EventType, payload, now),
             new(Guid.CreateVersion7(), "identity.audit", JsonSerializer.Serialize(new { accountId = expected.Id, type = change.EventType, at = now, previousHash = expected.AuditHash, hash = auditHash }), now)
         };
-        if (change.Status is not null)
+        // Una baja inmediata no manda el aviso de «solicitud»: promete un plazo para cancelar que no existe.
+        // La persona recibe solo el aviso final de cuenta eliminada.
+        var immediate = change.Status == AccountStatus.PendingDeletion && change.DeletionRequestedAt is { } at && deletion.IsInstant(at);
+        if (change.Status is not null && !immediate)
         {
             pending.Add(new PendingAccountEvent(Guid.CreateVersion7(), "identity.account_notice",
-                JsonSerializer.Serialize(new AccountNotice(expected.Email, change.Status, change.DeletionRequestedAt?.AddDays(30))), now));
+                JsonSerializer.Serialize(new AccountNotice(expected.Email, change.Status,
+                    change.DeletionRequestedAt is { } when ? deletion.EffectiveAt(when) : (DateTime?)null)), now));
         }
         updates.Add(u.PushEach(a => a.PendingEvents, pending));
         updates.Add(u.Set(a => a.AuditHash, auditHash));

@@ -8,6 +8,10 @@
 | Spec SDD | nv-12 (coordinación global); nv-04 (cuenta local) |
 | Idempotente | Sí sobre el estado; si ya está activa, responde `409` sin nuevas escrituras |
 
+> **Desde 2026-12-02 las bajas nuevas son inmediatas y no se pueden cancelar** (ver [`POST /me/deletion`](post-me-deletion.md) §0):
+> la cuenta ya está eliminada y esta ruta responde `401`/`410`. La cancelación sigue vigente solo para las bajas
+> pedidas antes de esa fecha, que conservan su plazo de 30 días.
+
 ## 1. Función
 
 Revierte la baja dentro de los 30 días y devuelve la cuenta a `active`. Es la contraparte obligatoria

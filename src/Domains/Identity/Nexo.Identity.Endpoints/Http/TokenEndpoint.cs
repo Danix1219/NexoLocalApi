@@ -31,6 +31,7 @@ public static class TokenEndpoint
             HttpContext http,
             SignInService signIn,
             IAccountRepository accounts,
+            AccountDeletionPolicy deletion,
             CancellationToken ct) =>
         {
             var request = http.GetOpenIddictServerRequest()
@@ -72,7 +73,7 @@ public static class TokenEndpoint
                 }
 
                 if (account.Status == AccountStatus.PendingDeletion &&
-                    (account.DeletionRequestedAt is null || account.DeletionRequestedAt + AccountManagement.DeletionGrace <= DateTime.UtcNow))
+                    (account.DeletionRequestedAt is not { } requestedAt || deletion.IsDue(requestedAt, DateTime.UtcNow)))
                 {
                     return OAuthError(NexoCodes.AccountPendingDeletion, "La cuenta esta en proceso de baja.");
                 }

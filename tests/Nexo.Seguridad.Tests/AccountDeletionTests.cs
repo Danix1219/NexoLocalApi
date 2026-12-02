@@ -17,6 +17,7 @@ using Nexo.Common.Results;
 using Nexo.Discovery.Application.Providers;
 using Nexo.Engagement.Application.Conversations;
 using Nexo.Engagement.Application.Orders;
+using Nexo.Identity.Application.Features;
 using Nexo.Identity.Contracts;
 using Nexo.Identity.Infrastructure.Messaging;
 using Nexo.Identity.Infrastructure.Persistence;
@@ -80,7 +81,7 @@ public sealed class AccountDeletionTests(InfraDeSeguridad infra)
             Interlocked.Decrement(ref Failures) >= 0 ? throw new IOException("storage down") : Task.CompletedTask;
     }
 
-    private WebApplicationFactory<Program> Host(bool flaky = false) =>
+    private WebApplicationFactory<Program> Host(bool flaky = false, bool instant = false) =>
         new HostDeSeguridad(infra.CadenaMongo, infra.CadenaRedis).WithWebHostBuilder(b =>
         {
             // La prueba decide cuándo corre el ciclo.
@@ -92,6 +93,12 @@ public sealed class AccountDeletionTests(InfraDeSeguridad infra)
                 s.RemoveAll<IOrderAddressProtection>(); s.AddSingleton<IOrderAddressProtection, Cipher>();
                 s.RemoveAll<IPrivateChatAttachments>(); s.AddSingleton<IPrivateChatAttachments, Attachments>();
                 if (flaky) s.AddScoped<IAccountDataLifecycle, Flaky>();
+                // Baja inmediata: la fecha de corte queda en el pasado, como en produccion.
+                if (instant)
+                {
+                    s.RemoveAll<AccountDeletionPolicy>();
+                    s.AddSingleton(new AccountDeletionPolicy(new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+                }
             });
         });
 
@@ -442,6 +449,106 @@ public sealed class AccountDeletionTests(InfraDeSeguridad infra)
         // El lease vence y otro ciclo termina lo que faltaba.
         await Data(host, NexoDatabaseKeys.Identity, "accounts").UpdateOneAsync(filter,
             new BsonDocument("$set", new BsonDocument("lifecycleLeaseUntil", DateTime.UtcNow.AddMinutes(-1))));
+        await Run(host);
+        Assert.Equal("deleted", (await One(host, NexoDatabaseKeys.Identity, "accounts", filter))!["status"].AsString);
+    }
+
+    [Fact]
+    public async Task Pedir_la_baja_borra_todo_al_instante_sin_plazo_para_cancelar()
+    {
+        using var host = Host(instant: true);
+        var s = await Arrange(host);
+        var publicProfile = $"/v1/discovery/providers/{s.ProviderId}";
+        Assert.Equal(HttpStatusCode.OK, (await s.Other.Http.GetAsync(publicProfile)).StatusCode);
+
+        // La contrasena incorrecta no borra nada.
+        var wrong = await s.Leaving.Http.PostAsJsonAsync("/v1/identity/me/deletion", new { password = "Incorrecta123" });
+        Assert.False(wrong.IsSuccessStatusCode);
+        Assert.Equal("active", (await One(host, NexoDatabaseKeys.Identity, "accounts", new BsonDocument("_id", Bin(s.Leaving.Id))))!["status"].AsString);
+
+        var response = await RequestDeletion(s.Leaving);
+        // 200: ya quedo borrada. No hay plazo ni se puede cancelar.
+        var body = await Read(response);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("deleted", body.GetProperty("status").GetString());
+        Assert.Equal(0, body.GetProperty("daysRemaining").GetInt32());
+        Assert.False(body.GetProperty("canCancel").GetBoolean());
+        Assert.True(body.GetProperty("effectiveAt").GetDateTime() <= DateTime.UtcNow.AddSeconds(1));
+
+        // Sin ejecutar ningun ciclo: la cuenta ya esta anonimizada y no se puede volver a entrar.
+        var accountFilter = new BsonDocument("_id", Bin(s.Leaving.Id));
+        var account = (await One(host, NexoDatabaseKeys.Identity, "accounts", accountFilter))!;
+        Assert.Equal("deleted", account["status"].AsString);
+        Assert.Equal("Usuario eliminado", account["name"].AsString);
+        Assert.EndsWith("@nexolocal.invalid", account["email"].AsString);
+        Assert.Equal("", account["passwordHash"].AsString);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await s.Leaving.Http.GetAsync("/v1/identity/me")).StatusCode);
+        Assert.False((await Cuenta.IniciarSesionAsync(s.Leaving.Http, s.Leaving.Email, Config.Contrasena)).IsSuccessStatusCode);
+
+        // Nada de lo suyo queda visible ni consultable.
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Other.Http.GetAsync(publicProfile)).StatusCode);
+        Assert.Null(await One(host, NexoDatabaseKeys.Discovery, "works", new BsonDocument("_id", s.Work)));
+        Assert.Null(await One(host, NexoDatabaseKeys.Discovery, "service_requests", new BsonDocument("_id", s.Request)));
+        var shell = (await One(host, NexoDatabaseKeys.Discovery, "provider_profiles", new BsonDocument("accountId", Bin(s.Leaving.Id))))!;
+        Assert.Equal("Usuario eliminado", shell["data"]["name"].AsString);
+        Assert.DoesNotContain("Taller que se va", shell.ToJson());
+
+        // Los pedidos abiertos se cierran por completo; solo sobrevive el resuelto, sin texto ni domicilio.
+        Assert.Null(await One(host, NexoDatabaseKeys.Engagement, "orders", new BsonDocument("_id", Bin(s.PendingOrder))));
+        var kept = (await One(host, NexoDatabaseKeys.Engagement, "orders", new BsonDocument("_id", Bin(s.ResolvedOrder))))!;
+        Assert.Equal("resolved", kept["status"].AsString);
+        Assert.Equal("", kept["description"].AsString);
+
+        // Un aviso de «solicitud de baja» prometeria un plazo que no existe: solo se manda el aviso final.
+        var queue = await Data(host, NexoDatabaseKeys.Identity, "outbox").Find(new BsonDocument()).ToListAsync();
+        Assert.DoesNotContain(queue, m => m["Type"].AsString == "identity.account_notice" &&
+            m.ToJson().Contains(s.Leaving.Email, StringComparison.OrdinalIgnoreCase));
+        await AssertFinalNotice(host, s.Leaving.Email, s.Leaving.Id);
+
+        // La otra persona sigue usando sus pantallas y el correo queda libre.
+        await Read(await s.Other.Http.GetAsync("/v1/engagement/orders?role=client&status=all"));
+        await Read(await s.Other.Http.GetAsync($"/v1/engagement/conversations/{s.ConversationId}/messages"));
+        await ForgetCodeWindows(host, s.Leaving.Email);
+        using var again = host.CreateClient();
+        _ = await Cuenta.CrearAsync(host, again, s.Leaving.Email);
+    }
+
+    [Fact]
+    public async Task Si_el_borrado_inmediato_se_interrumpe_la_cuenta_queda_inutilizable_y_el_ciclo_la_termina()
+    {
+        Flaky.Failures = 1;
+        using var host = Host(flaky: true, instant: true);
+        var person = await Join(host);
+
+        // El almacenamiento falla en esta peticion: se responde 202, no 200, y la cuenta ya no se puede usar.
+        var response = await RequestDeletion(person);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal("pendingDeletion", (await Read(response)).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await person.Http.GetAsync("/v1/identity/me")).StatusCode);
+        Assert.False((await Cuenta.IniciarSesionAsync(person.Http, person.Email, Config.Contrasena)).IsSuccessStatusCode);
+
+        var filter = new BsonDocument("_id", Bin(person.Id));
+        Assert.Equal("pendingDeletion", (await One(host, NexoDatabaseKeys.Identity, "accounts", filter))!["status"].AsString);
+
+        // El lease vence y el ciclo de fondo termina lo que faltaba, sin esperar ningun plazo.
+        await Data(host, NexoDatabaseKeys.Identity, "accounts").UpdateOneAsync(filter,
+            new BsonDocument("$set", new BsonDocument("lifecycleLeaseUntil", DateTime.UtcNow.AddMinutes(-1))));
+        await Run(host);
+        Assert.Equal("deleted", (await One(host, NexoDatabaseKeys.Identity, "accounts", filter))!["status"].AsString);
+    }
+
+    [Fact]
+    public async Task Las_bajas_anteriores_al_cambio_conservan_su_plazo_de_30_dias()
+    {
+        // Politica de produccion con una fecha de corte posterior a la solicitud: el plazo prometido se respeta.
+        using var host = Host(instant: false);
+        var person = await Join(host);
+        Assert.Equal(HttpStatusCode.Accepted, (await RequestDeletion(person)).StatusCode);
+        await Run(host);
+
+        var filter = new BsonDocument("_id", Bin(person.Id));
+        Assert.Equal("pendingDeletion", (await One(host, NexoDatabaseKeys.Identity, "accounts", filter))!["status"].AsString);
+        await Expire(host, person.Id);
         await Run(host);
         Assert.Equal("deleted", (await One(host, NexoDatabaseKeys.Identity, "accounts", filter))!["status"].AsString);
     }
